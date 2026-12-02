@@ -72,9 +72,21 @@ func (r *Repository) SetPush(ctx context.Context, deviceID string, p Push) error
 	return tx.Commit(ctx)
 }
 
-// DeleteInactive удаляет устройства, не заходившие с before. Подписки уйдут каскадом.
+// DeleteInactive удаляет:
+//  1. устройства, не заходившие с before (§16 ТЗ);
+//  2. пустые регистрации: без push-токена, ни одного запроса с токеном после регистрации,
+//     старше 3 дней — повторные регистрации от тестов и переустановок.
+//
+// Живое устройство из п.2 не пострадает: на 401 приложение само зарегистрируется заново.
+// Подписки уйдут каскадом.
 func (r *Repository) DeleteInactive(ctx context.Context, before time.Time) (int64, error) {
-	tag, err := r.db.Exec(ctx, `DELETE FROM devices WHERE last_seen_at < $1`, before)
+	tag, err := r.db.Exec(ctx, `
+		DELETE FROM devices d
+		WHERE d.last_seen_at < $1
+		   OR (NOT EXISTS (SELECT 1 FROM device_push p WHERE p.device_id = d.id)
+		       AND d.last_seen_at - d.created_at < interval '1 minute'
+		       AND d.created_at < now() - interval '3 days')`,
+		before)
 	if err != nil {
 		return 0, fmt.Errorf("delete inactive devices: %w", err)
 	}
