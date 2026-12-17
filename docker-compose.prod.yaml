@@ -15,6 +15,7 @@ services:
       DOMAIN: ${DOMAIN}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/caddy-sites:/etc/caddy/sites:ro
       - caddy-data:/data      # сертификаты Let's Encrypt — не терять, иначе лимит на выпуск
       - caddy-config:/config
     depends_on:
